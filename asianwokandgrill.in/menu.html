@@ -1056,11 +1056,11 @@
    <h2 class="order-title">Order Online</h2>
    <p class="order-subtitle">Choose your favourite delivery partner and get the menu to your door.</p>
    <div class="order-actions">
-    <a class="order-pill" href="https://www.zomato.com/nashik/asian-wok-and-grill-anand-wali-goan/order" target="_blank" rel="noopener noreferrer" aria-label="Order on Zomato">
+    <a class="order-pill" href="https://www.zomato.com/nashik/namaste-chef-by-asian-wok-grill-upnagar" target="_blank" rel="noopener noreferrer" aria-label="Order on Zomato">
      <img class="order-platform-logo" src="https://cdn.simpleicons.org/zomato/e23744" alt="Zomato">
      <span>Zomato</span>
     </a>
-    <a class="order-pill" href="https://www.swiggy.com/city/nashik/asian-wok-and-grill-takli-road-ashokamarg-rest630679" target="_blank" rel="noopener noreferrer" aria-label="Order on Swiggy">
+    <a class="order-pill" href="https://www.swiggy.com/city/nashik/namaste-chef-by-asian-wok-and-grill-nashik-road-nashik-road-nashik-786310/dineout" target="_blank" rel="noopener noreferrer" aria-label="Order on Swiggy">
      <img class="order-platform-logo" src="https://cdn.simpleicons.org/swiggy/fc8019" alt="Swiggy">
      <span>Swiggy</span>
     </a>
@@ -1133,10 +1133,13 @@
   </footer>
   <script>
    (function () {
-     function loadScript(src) {
+     function loadScript(src, type) {
        return new Promise(function (resolve, reject) {
          var s = document.createElement('script');
          s.src = src;
+         if (type) {
+           s.type = type;
+         }
          s.defer = true;
          s.onload = resolve;
          s.onerror = reject;
@@ -1145,12 +1148,19 @@
      }
 
      function buildPhpActionUrl(queryString) {
-       return `/?${queryString}`;
+       const qs = String(queryString || '').replace(/^\?+/, '');
+       const configuredBase = (window.AWG_DATA_API && window.AWG_DATA_API.phpApiUrl)
+         ? String(window.AWG_DATA_API.phpApiUrl)
+         : '';
+       const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+       const localAppBase = isLocalHost ? 'http://localhost/AsianWok-Grill-Original/' : '/';
+       const base = (configuredBase || localAppBase).replace(/\/?$/, '/');
+       return `${base}?${qs}`;
      }
 
     async function loadMenuBlockerForPage(pageKey) {
        try {
-         const settings = await (await fetch('/?action=get_blocker_settings', {
+         const settings = await (await fetch(buildPhpActionUrl('action=get_blocker_settings'), {
            headers: { Accept: 'application/json' },
            cache: 'no-store'
          })).json();
@@ -1199,8 +1209,14 @@
        // Load menu scripts and run blocker check in parallel — don't block one on the other.
        // The loader overlay keeps the menu hidden until init() finishes, so the blocker
        // can still gate access even if it resolves slightly after menu scripts are ready.
-       const menuScriptsPromise = loadScript('assets/js/menu-data.js')
-         .then(() => loadScript('assets/js/menu-ui.js'));
+      const menuScriptsPromise = loadScript('js/runtime-config.js', 'module')
+        .then(() => {
+          if (window.AWG_DATA_API && typeof window.AWG_DATA_API.phpApiUrl === 'string' && window.AWG_DATA_API.phpApiUrl.trim() !== '') {
+            window.AWG_MENU_API_BASE = window.AWG_DATA_API.phpApiUrl;
+          }
+          return loadScript('assets/js/menu-data.js');
+        })
+        .then(() => loadScript('assets/js/menu-ui.js'));
 
        await Promise.all([
          loadMenuBlockerForPage('menu'),

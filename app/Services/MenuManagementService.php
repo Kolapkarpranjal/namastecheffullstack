@@ -662,6 +662,7 @@ final class MenuManagementService
             $errors[] = $exception->getMessage();
             return [
                 'ok' => false,
+                'message' => (string) ($errors[0] ?? 'Import execute failed.'),
                 'type' => $menuType,
                 'inserted' => $inserted,
                 'updated' => $updated,

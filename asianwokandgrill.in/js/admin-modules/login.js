@@ -41,7 +41,8 @@ if (form) {
 
       localStorage.setItem('awg_admin_token', payload.token);
       setStatus('Login successful. Redirecting...');
-      window.location.href = '/admin/';
+      //window.location.href = '/admin/';
+      window.location.href = '/AsianWok-Grill-Original/asianwokandgrill.in/admin/index.html';
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Login failed.', true);
     } finally {

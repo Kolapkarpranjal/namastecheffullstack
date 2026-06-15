@@ -25,10 +25,17 @@ function normalizeApiBase(url) {
   return withoutQuery.replace(/\/?$/, '/');
 }
 
+
+
+  if (runtimeHost === 'localhost' || runtimeHost === '127.0.0.1') {
+  window.AWG_RUNTIME_CONFIG = {
+    publicSiteBase: 'http://localhost/AsianWok-Grill-Original'
+  };
+}
 const configuredPublicSiteBase = (window.AWG_RUNTIME_CONFIG && window.AWG_RUNTIME_CONFIG.publicSiteBase)
   ? String(window.AWG_RUNTIME_CONFIG.publicSiteBase).trim()
   : '';
-
+  
 const publicSiteBase = (configuredPublicSiteBase || runtimeOrigin || '').replace(/\/+$/, '');
 const phpApiUrl = normalizeApiBase((publicSiteBase ? `${publicSiteBase}/` : '/'));
 

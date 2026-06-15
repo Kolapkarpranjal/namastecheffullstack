@@ -430,6 +430,7 @@ final class MenuManagementRepository
     public function updateItemById(string $menuType, int $id, array $payload): void
     {
         unset($payload['variants']);
+        unset($payload['uploaded_image_webp'], $payload['uploaded_image_mime'], $payload['uploaded_image_updated_at']);
 
         $statement = $this->connection->prepare(
             'UPDATE menu_items_v2 SET
@@ -443,6 +444,7 @@ final class MenuManagementRepository
                 is_nonveg = :is_nonveg,
                 is_jain = :is_jain,
                 is_universal = :is_universal,
+                spice_level = :spice_level,
                 primary_diet = :primary_diet,
                 pricing_mode = :pricing_mode,
                 price_veg = :price_veg,

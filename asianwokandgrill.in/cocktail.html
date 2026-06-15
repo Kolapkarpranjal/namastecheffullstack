@@ -6,6 +6,7 @@
   <title>
    Asian Wok &amp; Grill | Premium Bar Menu
   </title>
+  <script type="module" src="./js/runtime-config.js"></script>
   <meta name="description" content="Explore the Premium Bar Menu at Asian Wok &amp; Grill with crafted cocktails, mocktails, and signature beverages." />
   <meta name="keywords" content="Asian Wok cocktail menu, premium bar menu, Nashik cocktails, mocktails" />
   <meta name="author" content="Asian Wok &amp; Grill" />
@@ -333,8 +334,8 @@
     <img alt="Asian Wok &amp; Grill Logo" src="https://storage.files-vault.com/uploads/1767864198-qOus3Ywqoe.jpeg"/>
    </a>
    <nav class="concept-nav" id="conceptNav" aria-label="Primary">
-    <a href="home.html">Home</a>
-    <a href="menu.html">AWG Menu</a>
+    <a href="index.html">Home</a>
+   
     <a href="namastemenu.html">Namaste Menu</a>
     <a href="events.html">Live Event</a>
     <a href="cocktail.html">Cocktail</a>
@@ -461,7 +462,11 @@
         ⚠️ GLOBAL DATA RULE — HARDENED PROXY PIPELINE (LOCKED)
        ============================================================ */
     const DataLayer = {
-      API_BASE: (location.protocol === 'file:') ? 'http://127.0.0.1:8090/' : '/',
+     // API_BASE: (location.protocol === 'file:') ? 'http://127.0.0.1:8090/' : '/',
+     API_BASE:
+  location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+    ? 'http://localhost/AsianWok-Grill-Original/'
+    : '/',
       API_URL: '',
         SUPPORTED_UNITS: ["Glass", "30ml", "Pint", "Pitcher", "Per Bottle"],
 
@@ -717,7 +722,7 @@
   <script id="menu-blocker-init-cocktail">
   (async function initMenuBlockerOnCocktail() {
     try {
-      const settings = await (await fetch('/?action=get_blocker_settings', {
+      const settings = await (await fetch('http://localhost/AsianWok-Grill-Original/?action=get_blocker_settings', {
         headers: { Accept: 'application/json' },
         cache: 'no-store'
       })).json();

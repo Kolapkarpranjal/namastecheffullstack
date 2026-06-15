@@ -770,7 +770,14 @@ class MenuBlocker {
 
 function buildPhpActionUrl(queryString) {
   const qs = String(queryString || '').replace(/^\?+/, '');
-  return '/?' + qs;
+  const configuredBase = (window.AWG_DATA_API && window.AWG_DATA_API.phpApiUrl)
+    ? String(window.AWG_DATA_API.phpApiUrl)
+    : '';
+
+  const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  const localAppBase = isLocalHost ? 'http://localhost/AsianWok-Grill-Original/' : '/';
+  const base = (configuredBase || localAppBase).replace(/\/?$/, '/');
+  return `${base}?${qs}`;
 }
 
 // Initialize on load

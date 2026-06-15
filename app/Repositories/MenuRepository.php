@@ -223,27 +223,79 @@ final class MenuRepository
 
     public function listFoodMenuItemsBySource(int $menuSourceId): array
     {
-        $itemStatement = $this->connection->prepare(
-            'SELECT * FROM menu_items WHERE menu_source_id = :menu_source_id ORDER BY row_index ASC, id ASC'
+        $sourceStatement = $this->connection->prepare(
+            'SELECT source_key FROM menu_sources WHERE id = :id LIMIT 1'
         );
-        $itemStatement->execute(['menu_source_id' => $menuSourceId]);
+        $sourceStatement->execute(['id' => $menuSourceId]);
+        $source = $sourceStatement->fetch();
+        $sourceKey = is_array($source) ? (string) ($source['source_key'] ?? '') : '';
+
+        $menuTypeMap = [
+            'awg_main' => 'menu_a',
+            'cocktail' => 'menu_b',
+            'namastemenu' => 'menu_c',
+            'namaste_chef' => 'menu_c',
+        ];
+
+        $menuType = $menuTypeMap[$sourceKey] ?? null;
+        if (!is_string($menuType) || $menuType === '') {
+            return [];
+        }
+
+        $itemStatement = $this->connection->prepare(
+            'SELECT
+                id,
+                category,
+                item_name,
+                description,
+                image_url,
+                is_chef_special,
+                is_veg,
+                is_nonveg,
+                spice_level,
+                primary_diet,
+                price_jain,
+                price_veg,
+                price_chicken,
+                price_mutton,
+                price_basa,
+                price_prawns,
+                price_surmai,
+                price_pomfret,
+                price_crab,
+                price_egg,
+                price_half,
+                price_full,
+                price_plain,
+                price_butter,
+                price_medium,
+                price_large,
+                item_sort_order,
+                source_row
+             FROM menu_items_v2
+                 WHERE menu_type = :menu_type
+             ORDER BY category_sort_order ASC, item_sort_order ASC, id ASC'
+        );
+        $itemStatement->execute(['menu_type' => $menuType]);
         $items = $itemStatement->fetchAll();
         if (!is_array($items) || $items === []) {
             return [];
         }
 
         $itemIds = array_map(
-            static fn (array $row): int => (int) $row['id'],
+            static fn (array $row): int => (int) ($row['id'] ?? 0),
             array_filter($items, static fn ($row): bool => is_array($row))
         );
-
         if ($itemIds === []) {
             return [];
         }
 
         $variantPlaceholders = implode(',', array_fill(0, count($itemIds), '?'));
         $variantStatement = $this->connection->prepare(
-            "SELECT * FROM menu_item_variants WHERE menu_item_id IN ({$variantPlaceholders}) ORDER BY variant_order ASC, id ASC"
+            "SELECT item_id, variant_label, price
+             FROM menu_item_variants_v2
+             WHERE item_id IN ({$variantPlaceholders})
+             ORDER BY variant_sort_order ASC, id ASC"
         );
         $variantStatement->execute($itemIds);
         $variantRows = $variantStatement->fetchAll();
@@ -254,58 +306,137 @@ final class MenuRepository
                 continue;
             }
 
-            $itemId = (int) $variant['menu_item_id'];
-            $variantsByItem[$itemId][] = $variant;
+            $itemId = (int) ($variant['item_id'] ?? 0);
+            $label = trim((string) ($variant['variant_label'] ?? ''));
+            $price = $variant['price'] ?? null;
+
+            if ($itemId <= 0 || $label === '' || $price === null || $price === '') {
+                continue;
+            }
+
+            $variantsByItem[$itemId][$label] = (string) $price;
         }
 
-        return array_map(function (array $row) use ($variantsByItem): array {
-            $itemId = (int) $row['id'];
+        $proteinLabels = [
+            'veg', 'chicken', 'prawn', 'prawns', 'mutton', 'fish', 'basa', 'surmai', 'pomfret', 'crab', 'egg',
+        ];
+        $servingLabels = [
+            'unit (pcs)', 'veg 2pcs', 'veg 4pcs', 'veg 6pcs', 'veg 9pcs', 'veg 12pcs',
+            'chicken 2pcs', 'chicken 4pcs', 'chicken 6pcs', 'chicken 9pcs', 'chicken 12pcs',
+            'prawns 2pcs', 'prawns 4pcs', 'prawns 6pcs', 'prawns 9pcs', 'prawns 12pcs',
+            'half', 'full', 'plain', 'butter', 'medium', 'large',
+        ];
+
+        return array_map(function (array $row) use ($variantsByItem, $proteinLabels, $servingLabels): array {
+            $itemId = (int) ($row['id'] ?? 0);
             $variantRows = $variantsByItem[$itemId] ?? [];
 
             $proteins = [];
             $servings = [];
             $dynamic = [];
 
-            foreach ($variantRows as $variant) {
-                $key = (string) ($variant['variant_key'] ?? '');
-                $value = (string) ($variant['variant_value'] ?? '');
-                $group = (string) ($variant['variant_group'] ?? '');
+            foreach ($variantRows as $label => $value) {
+                $normalizedLabel = strtolower(preg_replace('/\s+/', ' ', trim((string) $label)) ?? '');
+                if (in_array($normalizedLabel, $proteinLabels, true)) {
+                    $proteins[$label] = (string) $value;
+                    continue;
+                }
 
-                if ($group === 'protein') {
-                    $proteins[$key] = $value;
-                } elseif ($group === 'serving') {
-                    $servings[$key] = $value;
-                } elseif ($group === 'dynamic') {
-                    $dynamic[$key] = $value;
+                if (in_array($normalizedLabel, $servingLabels, true)) {
+                    $servings[$label] = (string) $value;
+                    continue;
+                }
+
+                $dynamic[$label] = (string) $value;
+            }
+
+            // Fallback to direct v2 price columns when variant rows are absent.
+            if ($variantRows === []) {
+                $priceMap = [
+                    'Veg' => $row['price_veg'] ?? null,
+                    'Chicken' => $row['price_chicken'] ?? null,
+                    'Mutton' => $row['price_mutton'] ?? null,
+                    'Basa' => $row['price_basa'] ?? null,
+                    'Prawns' => $row['price_prawns'] ?? null,
+                    'Surmai' => $row['price_surmai'] ?? null,
+                    'Pomfret' => $row['price_pomfret'] ?? null,
+                    'Crab' => $row['price_crab'] ?? null,
+                    'Egg' => $row['price_egg'] ?? null,
+                    'Half' => $row['price_half'] ?? null,
+                    'Full' => $row['price_full'] ?? null,
+                    'Plain' => $row['price_plain'] ?? null,
+                    'Butter' => $row['price_butter'] ?? null,
+                    'Medium' => $row['price_medium'] ?? null,
+                    'Large' => $row['price_large'] ?? null,
+                ];
+
+                foreach ($priceMap as $label => $price) {
+                    if ($price === null || $price === '') {
+                        continue;
+                    }
+
+                    $normalizedLabel = strtolower($label);
+                    if (in_array($normalizedLabel, $proteinLabels, true)) {
+                        $proteins[$label] = (string) $price;
+                    } elseif (in_array($normalizedLabel, $servingLabels, true)) {
+                        $servings[$label] = (string) $price;
+                    } else {
+                        $dynamic[$label] = (string) $price;
+                    }
                 }
             }
 
+            $sourceRow = (int) ($row['source_row'] ?? 0);
+            $sortOrder = (int) ($row['item_sort_order'] ?? 0);
+
             return [
-                'id' => (int) $row['row_index'],
-                'cat' => (string) $row['category_name'],
-                'name' => (string) $row['item_name'],
-                'desc' => (string) ($row['item_description'] ?? ''),
+                'id' => $sourceRow > 0 ? $sourceRow : $sortOrder,
+                'cat' => (string) ($row['category'] ?? 'Other'),
+                'name' => (string) ($row['item_name'] ?? ''),
+                'desc' => (string) ($row['description'] ?? ''),
                 'proteins' => $proteins,
                 'servings' => $servings,
                 'dynamic' => $dynamic,
-                'servingUnit' => $row['serving_unit'] !== null ? (string) $row['serving_unit'] : null,
-                'chef' => ((int) $row['chef_special']) === 1,
+                'servingUnit' => null,
+                'chef' => ((int) ($row['is_chef_special'] ?? 0)) === 1,
                 'spice' => (string) ($row['spice_level'] ?? ''),
-                'jainPrice' => $row['jain_price'] !== null ? (string) $row['jain_price'] : null,
+                'jainPrice' => $row['price_jain'] !== null ? (string) $row['price_jain'] : null,
                 'img' => (string) ($row['image_url'] ?? ''),
-                'isVeg' => ((int) $row['is_veg']) === 1,
-                'rowDiet' => (string) $row['row_diet'],
-                'descNonVeg' => ((int) $row['desc_non_veg']) === 1,
+                'isVeg' => ((int) ($row['is_veg'] ?? 0)) === 1,
+                'rowDiet' => (string) ($row['primary_diet'] ?? ''),
+                'descNonVeg' => ((int) ($row['is_nonveg'] ?? 0)) === 1,
             ];
         }, $items);
     }
 
     public function listCocktailMenuItemsBySource(int $menuSourceId): array
     {
-        $itemStatement = $this->connection->prepare(
-            'SELECT * FROM menu_items WHERE menu_source_id = :menu_source_id AND is_available = 1 ORDER BY row_index ASC, id ASC'
+        $sourceStatement = $this->connection->prepare(
+            'SELECT source_key FROM menu_sources WHERE id = :id LIMIT 1'
         );
-        $itemStatement->execute(['menu_source_id' => $menuSourceId]);
+        $sourceStatement->execute(['id' => $menuSourceId]);
+        $source = $sourceStatement->fetch();
+        $sourceKey = is_array($source) ? (string) ($source['source_key'] ?? '') : '';
+
+        $menuTypeMap = [
+            'awg_main' => 'menu_a',
+            'cocktail' => 'menu_b',
+            'namastemenu' => 'menu_c',
+            'namaste_chef' => 'menu_c',
+        ];
+
+        $menuType = $menuTypeMap[$sourceKey] ?? null;
+        if (!is_string($menuType) || $menuType === '') {
+            return [];
+        }
+
+        $itemStatement = $this->connection->prepare(
+            'SELECT id, item_name, category, description, is_available
+             FROM menu_items_v2
+             WHERE menu_type = :menu_type AND is_available = 1
+             ORDER BY category_sort_order ASC, item_sort_order ASC, id ASC'
+        );
+        $itemStatement->execute(['menu_type' => $menuType]);
         $items = $itemStatement->fetchAll();
         if (!is_array($items) || $items === []) {
             return [];
@@ -321,7 +452,10 @@ final class MenuRepository
 
         $variantPlaceholders = implode(',', array_fill(0, count($itemIds), '?'));
         $variantStatement = $this->connection->prepare(
-            "SELECT * FROM menu_item_variants WHERE menu_item_id IN ({$variantPlaceholders}) AND variant_group = 'price_unit' ORDER BY variant_order ASC, id ASC"
+            "SELECT item_id, variant_label, price
+             FROM menu_item_variants_v2
+             WHERE item_id IN ({$variantPlaceholders})
+             ORDER BY variant_sort_order ASC, id ASC"
         );
         $variantStatement->execute($itemIds);
         $variantRows = $variantStatement->fetchAll();
@@ -332,16 +466,26 @@ final class MenuRepository
                 continue;
             }
 
-            $itemId = (int) $variant['menu_item_id'];
-            $pricesByItem[$itemId][(string) $variant['variant_key']] = (string) ($variant['variant_value'] ?? '');
+            $itemId = (int) ($variant['item_id'] ?? 0);
+            $variantLabel = trim((string) ($variant['variant_label'] ?? ''));
+            if ($itemId <= 0 || $variantLabel === '') {
+                continue;
+            }
+
+            $price = $variant['price'] ?? null;
+            if ($price === null || $price === '') {
+                continue;
+            }
+
+            $pricesByItem[$itemId][$variantLabel] = (string) $price;
         }
 
         return array_map(function (array $row) use ($pricesByItem): array {
             $itemId = (int) $row['id'];
             return [
-                'name' => (string) $row['item_name'],
-                'cat' => (string) $row['category_name'],
-                'desc' => (string) ($row['item_description'] ?? ''),
+                'name' => (string) ($row['item_name'] ?? ''),
+                'cat' => (string) ($row['category'] ?? ''),
+                'desc' => (string) ($row['description'] ?? ''),
                 'prices' => $pricesByItem[$itemId] ?? [],
                 'avail' => ((int) $row['is_available']) === 1,
             ];

@@ -54,7 +54,7 @@ export async function adminApi(action, options = {}) {
 
     const payload = await response.json();
     if (!response.ok || !payload.ok) {
-      const message = payload && payload.message ? payload.message : 'Request failed.';
+      const message = extractErrorMessage(payload);
       throw new Error(message);
     }
 
@@ -109,4 +109,23 @@ function withQuery(url, query) {
   }
 
   return `${url}&${queryString}`;
+}
+
+function extractErrorMessage(payload) {
+  if (payload && typeof payload.message === 'string' && payload.message.trim() !== '') {
+    return payload.message;
+  }
+
+  if (payload && Array.isArray(payload.errors) && payload.errors.length > 0) {
+    const first = payload.errors.find((entry) => typeof entry === 'string' && entry.trim() !== '');
+    if (first) {
+      return first;
+    }
+  }
+
+  if (payload && typeof payload.error === 'string' && payload.error.trim() !== '') {
+    return payload.error;
+  }
+
+  return 'Request failed.';
 }

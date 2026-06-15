@@ -7,7 +7,11 @@ export async function renderMenuEditor(container) {
   wrap.style.width = '100%';
 
   const frame = document.createElement('iframe');
-  const url = new URL('/admin-menu-price-editor.html', window.location.origin);
+  const url = new URL(
+  '/AsianWok-Grill-Original/asianwokandgrill.in/admin-menu-price-editor.html',
+  window.location.origin
+);
+  //const url = new URL('/admin-menu-price-editor.html', window.location.origin);
   url.searchParams.set('embedded', '1');
 
   const token = String(localStorage.getItem('awg_admin_token') || '').trim();
